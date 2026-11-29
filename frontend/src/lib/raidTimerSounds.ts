@@ -89,13 +89,15 @@ export function detectPhaseAlerts(
     const previous = prev.get(bossId) ?? "idle";
     const current = snapshot.phase;
 
+    const fixedRespawnReached = current === "overdue" && snapshot.remainingToMinMs === snapshot.remainingToMaxMs;
+
     if (!initialize) {
       if (current === "soon" && (previous === "idle" || previous === "waiting")) {
         if (!seen.has("soon")) {
           alerts.push("soon");
           seen.add("soon");
         }
-      } else if (current === "window" && previous === "soon") {
+      } else if ((current === "window" || fixedRespawnReached) && previous === "soon") {
         if (!seen.has("window")) {
           alerts.push("window");
           seen.add("window");
