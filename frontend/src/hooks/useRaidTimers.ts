@@ -7,6 +7,7 @@ import {
   putRaidNote,
   recoverOverdueTimers,
   setRaidTimer,
+  type RaidTimerDto,
 } from "../api/raid";
 import type { RaidBoss } from "../lib/raidBosses";
 import {
@@ -57,7 +58,17 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
   const saveMutation = useMutation({
     mutationFn: ({ bossId, killedAt }: { bossId: number; killedAt?: Date }) =>
       setRaidTimer(bossId, killedAt),
-    onSuccess: invalidate,
+    onSuccess: (saved) => {
+      queryClient.setQueryData<RaidTimerDto[]>(TIMERS_KEY, (prev) => {
+        const next = { ...saved, wideWindow: false };
+        const list = prev ? [...prev] : [];
+        const index = list.findIndex((timer) => timer.bossId === saved.bossId);
+        if (index >= 0) list[index] = next;
+        else list.push(next);
+        return list;
+      });
+      invalidate();
+    },
   });
 
   const clearMutation = useMutation({

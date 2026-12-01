@@ -91,9 +91,12 @@ export function evaluateTimer(
   options?: { wideWindow?: boolean },
 ): TimerSnapshot {
   const recovered = options?.wideWindow === true;
-  const width = respawn.maxMs - respawn.minMs;
   const minAt = killedAtMs + respawn.minMs;
-  const maxAt = minAt + (recovered ? width * 2 : width);
+  // A manual kill uses the catalog window exactly. The doubled window exists only
+  // after «Вернуть в очередь» and must not change an ordinary cycle.
+  const maxAt = recovered
+    ? minAt + (respawn.maxMs - respawn.minMs) * 2
+    : killedAtMs + respawn.maxMs;
   const remainingToMinMs = minAt - nowMs;
   const remainingToMaxMs = maxAt - nowMs;
 

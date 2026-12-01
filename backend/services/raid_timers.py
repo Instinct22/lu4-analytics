@@ -17,6 +17,13 @@ LifeStatus = Literal["yes", "no"]
 SOON_SEC = 30 * 60
 
 
+def timer_is_wide(value: object) -> bool:
+    """True only for a real boolean flag. A text 'false' must not count as wide."""
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "t", "true", "yes"}
+    return value is True or value == 1
+
+
 def window_bounds(
     killed_at: datetime,
     min_sec: int,
@@ -32,7 +39,9 @@ def window_bounds(
         killed_at = killed_at.replace(tzinfo=timezone.utc)
     width = max_sec - min_sec
     min_at = killed_at.timestamp() + min_sec
-    max_at = min_at + (width * 2 if wide_window else width)
+    # Ordinary cycles keep the catalog end (base + variance). Doubling is only
+    # for a timer explicitly returned from the overdue list.
+    max_at = min_at + width * 2 if wide_window else killed_at.timestamp() + max_sec
     return min_at, max_at
 
 
@@ -125,7 +134,7 @@ def build_boss_life_list(db: Session, *, now: datetime | None = None) -> list[di
                 boss.respawn_min_sec,
                 boss.respawn_max_sec,
                 now,
-                wide_window=bool(getattr(timer, "wide_window", False)),
+                wide_window=timer_is_wide(getattr(timer, "wide_window", False)),
             )
 
         result.append({"name": boss.name, "life": life_from_phase(phase)})

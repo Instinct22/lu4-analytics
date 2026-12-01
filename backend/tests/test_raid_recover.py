@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from services.raid_timers import evaluate_timer_phase, recover_overdue_killed_at
+from services.raid_timers import evaluate_timer_phase, recover_overdue_killed_at, timer_is_wide
 
 
 def test_hekaton_prime_overdue_one_hour():
@@ -87,6 +87,29 @@ def test_pressing_later_does_not_shift_the_window():
         now=datetime(2026, 12, 1, 19, 0, tzinfo=timezone.utc),
     )
     assert at_17 == at_19
+
+
+def test_string_false_is_not_a_wide_window():
+    assert timer_is_wide(False) is False
+    assert timer_is_wide("false") is False
+    assert timer_is_wide("f") is False
+    assert timer_is_wide(True) is True
+
+
+def test_fresh_kill_is_ordinary_cycle_even_if_wide_flag_sticks():
+    """Start during an open window must count from the new kill, catalog window only."""
+    min_sec = 10 * 3600
+    max_sec = 14 * 3600
+    now = datetime(2026, 12, 1, 20, 0, tzinfo=timezone.utc)
+    # 12h ± 2h, 30 minutes into the catalog window: 3:30 left.
+    killed_old = now - timedelta(hours=10, minutes=30)
+    assert evaluate_timer_phase(killed_old, min_sec, max_sec, now, wide_window=False) == "window"
+
+    fresh = now
+    assert evaluate_timer_phase(fresh, min_sec, max_sec, now, wide_window=False) == "waiting"
+    # A stuck wide flag must not pull a brand-new kill into the overdue list.
+    # The doubled window only applies to the recovered anchor, which is not this kill.
+    assert evaluate_timer_phase(fresh, min_sec, max_sec, now, wide_window=True) == "waiting"
 
 
 def test_recover_skips_timer_that_is_not_overdue():

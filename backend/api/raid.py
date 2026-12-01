@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from api.deps import CurrentUser, DbSession, require_permission, require_raid_life_read, user_has_permission
 from schemas.raid_life import RaidBossLifeResponse
-from services.raid_timers import build_boss_life_list, recover_overdue_killed_at
+from services.raid_timers import build_boss_life_list, recover_overdue_killed_at, timer_is_wide
 from core.client_ip import client_ip
 from models.analytics import AnalyticsDataset
 from models.raid import RaidBoss, RaidBossNote, RaidBossTimer
@@ -108,7 +108,7 @@ def _timer_json(timer: RaidBossTimer) -> dict:
         "bossId": timer.boss_external_id,
         "killedAt": timer.killed_at.isoformat(),
         "updatedAt": timer.updated_at.isoformat() if timer.updated_at else None,
-        "wideWindow": bool(getattr(timer, "wide_window", False)),
+        "wideWindow": timer_is_wide(getattr(timer, "wide_window", False)),
     }
 
 
@@ -174,7 +174,7 @@ def recover_overdue_timers(
             timer.killed_at,
             boss.respawn_min_sec,
             boss.respawn_max_sec,
-            wide_window=bool(getattr(timer, "wide_window", False)),
+            wide_window=timer_is_wide(getattr(timer, "wide_window", False)),
             now=now,
         )
         if new_killed is None:
