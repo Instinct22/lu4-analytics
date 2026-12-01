@@ -38,10 +38,12 @@ fi
 echo ""
 echo "Запуск Docker Compose (первый импорт wiki может занять несколько минут)..."
 docker compose up -d --build --wait
+published_address="$(docker compose port nginx 80)"
+HTTP_PORT="${published_address##*:}"
 
 echo ""
 echo "============================================"
-echo "  Приложение:  http://localhost"
-echo "  API docs:    http://localhost/api/docs"
+echo "  Приложение:  http://localhost:${HTTP_PORT}"
+echo "  API docs:    http://localhost:${HTTP_PORT}/api/docs"
 echo "  Логин:       admin / admin123"
 echo "============================================"

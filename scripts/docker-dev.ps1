@@ -41,8 +41,9 @@ switch ($Command) {
     "up" {
         Write-Host "=== Сборка и запуск локального стека ===" -ForegroundColor Cyan
         Invoke-Compose @("up", "-d", "--build", "--wait")
-        $port = (Get-Content .env | Where-Object { $_ -match '^HTTP_PORT=' } | ForEach-Object { $_ -replace '^HTTP_PORT=', '' })
-        if (-not $port) { $port = "80" }
+        $published = docker compose port nginx 80
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $port = ($published -split ":")[-1]
         Write-Host ""
         Write-Host "  Приложение:  http://localhost:$port" -ForegroundColor Green
         Write-Host "  API docs:    http://localhost:$port/api/docs"
@@ -74,7 +75,7 @@ switch ($Command) {
         Invoke-Compose @("--profile", "dev", "up", "-d", "--build")
         Write-Host ""
         Write-Host "  UI (hot-reload): http://localhost:5173" -ForegroundColor Green
-        Write-Host "  API через nginx: http://localhost (порт из HTTP_PORT в .env)"
+        Write-Host "  Порт API: $(docker compose port nginx 80)"
     }
     "down" {
         Invoke-Compose @("down")

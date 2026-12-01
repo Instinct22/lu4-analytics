@@ -17,4 +17,5 @@ until compose exec -T nginx cmp -s /seed/data/datasets/raid_bosses.json /data/da
   sleep 2
 done
 compose exec -T backend python /scripts/import_datasets.py raid_bosses
-curl --fail --silent --show-error --retry 12 --retry-all-errors http://127.0.0.1/api/health
+published_address="$(compose port nginx 80)"
+curl --fail --silent --show-error --retry 12 --retry-all-errors "http://127.0.0.1:${published_address##*:}/api/health"

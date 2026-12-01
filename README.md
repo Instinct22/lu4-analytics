@@ -95,8 +95,8 @@ docker compose up -d --build --wait
 
 | URL | Описание |
 |-----|----------|
-| http://localhost | Приложение (собранный frontend) |
-| http://localhost/api/docs | Swagger |
+| http://localhost:31289 | Приложение (собранный frontend) |
+| http://localhost:31289/api/docs | Swagger |
 | `admin` / `admin123` | из `SEED_USERS` |
 
 ### Обновление после правок кода

@@ -1,6 +1,8 @@
 # Lu4 Analytics — перенос на сервер (без Git)
 
-Сервер: **31.76.7.61** · каталог: **/opt/lu4-analytics**
+Сервер: **31.76.69.197** · каталог: **/opt/lu4-analytics**
+
+Production обновляется из ветки `main` через GitHub Actions. При смене порта обновите `HTTP_PORT` и соответствующий адрес в `CORS_ORIGINS` в серверном `/opt/lu4-analytics/.env`. Если используется firewall, разрешите входящий TCP на этот порт. Текущую привязку показывает `docker compose -f docker-compose.prod.yml port nginx 80`.
 
 ---
 
@@ -11,7 +13,7 @@
 | ОС | Debian 12 / Ubuntu 22.04+ | то же |
 | RAM | **2 GB** | 4 GB |
 | Диск | 10 GB свободно | 20+ GB |
-| Порты | **80** (и 443 для HTTPS) | |
+| Порты | **31289** (и 443 для HTTPS) | |
 
 Git **не нужен**. Docker ставится скриптом `start.sh` автоматически.
 
@@ -61,7 +63,7 @@ cd f:\lu4_anal\lu4-analytics
 ## Шаг 2. Скопировать архив на сервер
 
 ```powershell
-scp "f:\lu4_anal\lu4-analytics\dist\lu4-analytics-YYYYMMDD-HHMM.tar.gz" root@31.76.7.61:/opt/
+scp "f:\lu4_anal\lu4-analytics\dist\lu4-analytics-YYYYMMDD-HHMM.tar.gz" root@31.76.69.197:/opt/
 ```
 
 Подставьте реальное имя файла из `dist\`.
@@ -73,7 +75,7 @@ scp "f:\lu4_anal\lu4-analytics\dist\lu4-analytics-YYYYMMDD-HHMM.tar.gz" root@31.
 Обычный `tar xzf` поверх каталога **не удаляет** устаревшие файлы. Поэтому делаем чистую замену, сохраняя `.env` и БД (Docker volume `pgdata`).
 
 ```bash
-ssh root@31.76.7.61
+ssh root@31.76.69.197
 ```
 
 На сервере:
@@ -116,10 +118,10 @@ nano .env
 JWT_SECRET=<сгенерируйте: openssl rand -hex 32>
 IMPORT_API_KEY=<другой: openssl rand -hex 32>
 POSTGRES_PASSWORD=<надёжный пароль БД>
-CORS_ORIGINS=http://31.76.7.61
+CORS_ORIGINS=http://31.76.69.197:31289
 SEED_USERS=admin:ваш_пароль_для_входа
 UVICORN_WORKERS=1
-HTTP_PORT=80
+HTTP_PORT=31289
 ```
 
 Сохранить в nano: `Ctrl+O` → Enter → `Ctrl+X`.
@@ -139,7 +141,7 @@ bash start.sh
 Первый импорт wiki на 2 GB VPS: **10–15 минут**. Дождитесь:
 
 ```
-Приложение:  http://31.76.7.61:80
+Приложение:  http://31.76.69.197:31289
 ```
 
 ### Флаги `start.sh`
@@ -155,16 +157,16 @@ bash start.sh
 ## Шаг 5. Проверка
 
 ```bash
-curl http://localhost/api/health
+curl http://localhost:31289/api/health
 docker compose -f docker-compose.prod.yml ps
 ```
 
-В браузере: **http://31.76.7.61**
+В браузере: **http://31.76.69.197:31289**
 
 | URL | Что это |
 |-----|---------|
-| http://31.76.7.61/ | Веб-приложение |
-| http://31.76.7.61/api/docs | Swagger API |
+| http://31.76.69.197:31289/ | Веб-приложение |
+| http://31.76.69.197:31289/api/docs | Swagger API |
 | Логин | из `SEED_USERS` в `.env` |
 
 После успеха можно освободить диск:
@@ -181,7 +183,7 @@ docker system prune -f
 
 ```bash
 ufw allow 22/tcp
-ufw allow 80/tcp
+ufw allow 31289/tcp
 ufw allow 443/tcp
 ufw enable
 ```
@@ -195,7 +197,7 @@ ufw enable
 ```powershell
 cd f:\lu4_anal\lu4-analytics
 .\scripts\pack-for-deploy.ps1
-scp dist\lu4-analytics-*.tar.gz root@31.76.7.61:/opt/
+scp dist\lu4-analytics-*.tar.gz root@31.76.69.197:/opt/
 ```
 
 На сервере — снова **шаг 3** (замена каталога с сохранением `.env`) и:
@@ -216,7 +218,7 @@ bash start.sh --reimport-datasets
 ## Полезные команды
 
 ```bash
-ssh root@31.76.7.61
+ssh root@31.76.69.197
 cd /opt/lu4-analytics
 
 docker compose -f docker-compose.prod.yml logs -f backend
@@ -245,7 +247,7 @@ bash start.sh
 | `scp` / `ssh` не найдены | Включить «OpenSSH Client» в компонентах Windows |
 | `502 Bad Gateway` | Подождите импорт; `docker compose -f docker-compose.prod.yml logs -f backend` |
 | Нет картинок | Проверьте `data/wiki/images/` |
-| Порт 80 занят | В `.env`: `HTTP_PORT=8080` или остановите чужой контейнер |
+| Порт 31289 занят | В `.env`: `HTTP_PORT=8080` и обновите адрес в `CORS_ORIGINS` |
 | Сборка Killed | Нужен swap — запускайте от root: `bash start.sh` |
 | БД не стартует после смены пароля | Верните старый `POSTGRES_PASSWORD` или `bash start.sh --fresh-db` |
 | Старые файлы остались после tar | Делайте чистую замену (шаг 3), не распаковывайте поверх |

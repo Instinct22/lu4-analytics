@@ -22,13 +22,12 @@ if [ ! -d data/wiki/library ]; then
   exit 1
 fi
 
-HTTP_PORT="$(grep -E '^HTTP_PORT=' .env 2>/dev/null | head -1 | cut -d= -f2- | tr -d '\r' || true)"
-HTTP_PORT="${HTTP_PORT:-80}"
-
 case "$CMD" in
   up)
     echo "=== Сборка и запуск локального стека ==="
     docker compose up -d --build --wait
+    published_address="$(docker compose port nginx 80)"
+    HTTP_PORT="${published_address##*:}"
     echo ""
     echo "  Приложение:  http://localhost:${HTTP_PORT}"
     echo "  API docs:    http://localhost:${HTTP_PORT}/api/docs"

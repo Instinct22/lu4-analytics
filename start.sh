@@ -77,9 +77,6 @@ if [ ! -f .env ]; then
   echo ""
 fi
 
-HTTP_PORT="$(grep -E '^HTTP_PORT=' .env 2>/dev/null | head -1 | cut -d= -f2- | tr -d '\r' || true)"
-HTTP_PORT="${HTTP_PORT:-80}"
-
 if grep -qE 'change-me|change-import-key' .env 2>/dev/null; then
   echo "Внимание: в .env остались значения по умолчанию (change-me...)." >&2
   echo "Сгенерируйте секреты: openssl rand -hex 32" >&2
@@ -106,14 +103,6 @@ if [ "$FRESH_DB" -eq 1 ]; then
   docker compose -f "$COMPOSE_FILE" down -v 2>/dev/null || true
 fi
 
-# Если порт занят чужим docker-контейнером — остановить его
-PORT_BUSY="$(docker ps --filter "publish=${HTTP_PORT}" --format '{{.ID}} {{.Names}}' 2>/dev/null || true)"
-if [ -n "$PORT_BUSY" ]; then
-  echo "Порт ${HTTP_PORT} занят контейнерами — останавливаем:"
-  echo "$PORT_BUSY"
-  echo "$PORT_BUSY" | awk '{print $1}' | xargs -r docker stop
-fi
-
 # --- Лёгкая чистка мусора в каталоге проекта ---
 rm -rf frontend/node_modules frontend/dist .pytest_cache backend/.pytest_cache data/reports 2>/dev/null || true
 find backend database scripts -type d -name '__pycache__' 2>/dev/null | while read -r d; do rm -rf "$d"; done || true
@@ -129,6 +118,9 @@ if [ "$REIMPORT_DATASETS" -eq 1 ]; then
   echo "Переимпорт datasets..."
   docker compose -f "$COMPOSE_FILE" exec -T backend python /scripts/import_datasets.py
 fi
+
+published_address="$(docker compose -f "$COMPOSE_FILE" port nginx 80)"
+HTTP_PORT="${published_address##*:}"
 
 # --- Firewall ---
 if command -v ufw &>/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then

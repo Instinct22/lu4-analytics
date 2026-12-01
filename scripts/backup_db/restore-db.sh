@@ -79,4 +79,4 @@ docker compose -f "$COMPOSE_FILE" up -d backend
 
 echo ""
 echo "Done. Database restored from: $DUMP_FILE"
-echo "Check: curl http://localhost/api/health"
+echo "Check: curl http://localhost:${HTTP_PORT:-31289}/api/health"
