@@ -50,7 +50,7 @@ type Props = {
   canViewTimers?: boolean;
   canViewRoute?: boolean;
   onClose: () => void;
-  onStart: (hhmm: string) => boolean;
+  onStart: (hhmm: string) => true | string;
   onAuto: () => boolean;
   onClear: () => void;
   onNoteChange: (note: string) => void;
@@ -133,9 +133,13 @@ export default function RaidBossDetail({
     // a new catalog cycle from the click, not that stale kill time.
     const hhmm = timeEdited.current ? timeInput : formatHm(new Date());
     if (!timeEdited.current) setTimeInput(hhmm);
-    const ok = onStart(hhmm);
-    if (ok) setNoteInput("");
-    setInputError(ok ? "" : "Введите время в формате HH:MM");
+    const result = onStart(hhmm);
+    if (result === true) {
+      setNoteInput("");
+      setInputError("");
+    } else {
+      setInputError(result);
+    }
   };
 
   const handleAuto = () => {

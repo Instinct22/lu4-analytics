@@ -15,7 +15,8 @@ import {
   clearStoredTimers,
   evaluateTimer,
   loadStoredTimers,
-  parseKillTimeInput,
+  KILL_TIME_FORMAT_ERROR,
+  resolveKillTime,
   type TimerSnapshot,
 } from "../lib/raidTimers";
 
@@ -153,12 +154,13 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
   );
 
   const startFromInput = useCallback(
-    (bossId: number, hhmm: string) => {
+    (bossId: number, hhmm: string): true | string => {
       const boss = bossById.get(bossId);
-      if (!boss || !bossRespawn(boss)) return false;
-      const killed = parseKillTimeInput(hhmm);
-      if (!killed) return false;
-      saveMutation.mutate({ bossId, killedAt: killed });
+      const respawn = boss ? bossRespawn(boss) : null;
+      if (!boss || !respawn) return KILL_TIME_FORMAT_ERROR;
+      const killed = resolveKillTime(hhmm, respawn);
+      if ("error" in killed) return killed.error;
+      saveMutation.mutate({ bossId, killedAt: killed.at });
       clearNote(bossId);
       return true;
     },
