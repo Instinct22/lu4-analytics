@@ -17,19 +17,68 @@ LifeStatus = Literal["yes", "no"]
 SOON_SEC = 30 * 60
 
 
+def window_bounds(
+    killed_at: datetime,
+    min_sec: int,
+    max_sec: int,
+    *,
+    wide_window: bool = False,
+) -> tuple[float, float]:
+    """Earliest and latest spawn timestamps for one kill.
+
+    wide_window keeps the catalog minimum and doubles the window width.
+    """
+    if killed_at.tzinfo is None:
+        killed_at = killed_at.replace(tzinfo=timezone.utc)
+    width = max_sec - min_sec
+    min_at = killed_at.timestamp() + min_sec
+    max_at = min_at + (width * 2 if wide_window else width)
+    return min_at, max_at
+
+
+def recover_overdue_killed_at(
+    killed_at: datetime,
+    min_sec: int,
+    max_sec: int,
+    *,
+    wide_window: bool = False,
+    now: datetime | None = None,
+) -> datetime | None:
+    """New kill anchor for an overdue boss, or None if the timer is not overdue.
+
+    Window start = now − full window − overdue + minimum respawn.
+    That is the same instant as the previous window start plus the minimum respawn.
+    The caller stores wide_window so this cycle lasts twice the catalog window.
+    The boss catalog respawn (base ± variance) is not modified.
+    """
+    if now is None:
+        now = datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    _, max_at = window_bounds(killed_at, min_sec, max_sec, wide_window=wide_window)
+    now_ts = now.timestamp()
+    if now_ts < max_at:
+        return None
+    width = max_sec - min_sec
+    return datetime.fromtimestamp(max_at - width, tz=timezone.utc)
+
+
 def evaluate_timer_phase(
     killed_at: datetime,
     min_sec: int,
     max_sec: int,
     now: datetime | None = None,
+    *,
+    wide_window: bool = False,
 ) -> TimerPhase:
     if now is None:
         now = datetime.now(timezone.utc)
-    if killed_at.tzinfo is None:
-        killed_at = killed_at.replace(tzinfo=timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
 
-    min_at = killed_at.timestamp() + min_sec
-    max_at = killed_at.timestamp() + max_sec
+    min_at, max_at = window_bounds(
+        killed_at, min_sec, max_sec, wide_window=wide_window
+    )
     now_ts = now.timestamp()
     remaining_to_min = min_at - now_ts
 
@@ -76,6 +125,7 @@ def build_boss_life_list(db: Session, *, now: datetime | None = None) -> list[di
                 boss.respawn_min_sec,
                 boss.respawn_max_sec,
                 now,
+                wide_window=bool(getattr(timer, "wide_window", False)),
             )
 
         result.append({"name": boss.name, "life": life_from_phase(phase)})
