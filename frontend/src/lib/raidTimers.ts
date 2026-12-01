@@ -155,7 +155,9 @@ export function formatTimerDisplay(ms: number, overtime = false): string {
   return overtime ? `+${body}` : body;
 }
 
-/** Parse HH:MM as kill time on the most recent occurrence ≤ now. */
+export const KILL_TIME_FORMAT_ERROR = "Введите время в формате HH:MM";
+
+/** Parse HH:MM as a clock time today. */
 export function parseKillTimeInput(hhmm: string, now = new Date()): Date | null {
   const m = hhmm.trim().match(/^(\d{2}):(\d{2})$/);
   if (!m) return null;
@@ -165,10 +167,28 @@ export function parseKillTimeInput(hhmm: string, now = new Date()): Date | null 
   const d = new Date(now);
   d.setSeconds(0, 0);
   d.setHours(hours, minutes, 0, 0);
-  if (d.getTime() > now.getTime()) {
-    d.setDate(d.getDate() - 1);
-  }
   return d;
+}
+
+/**
+ * Kill time from HH:MM, using the closest moment to now.
+ * A few minutes ahead stays in the future and starts a normal catalog countdown.
+ * The same clock is not moved a full day back, which used to mark the boss overdue.
+ */
+export function resolveKillTime(
+  hhmm: string,
+  now = new Date(),
+): { at: Date } | { error: string } {
+  const today = parseKillTimeInput(hhmm, now);
+  if (!today) return { error: KILL_TIME_FORMAT_ERROR };
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const closest = [yesterday, today, tomorrow].sort(
+    (a, b) => Math.abs(a.getTime() - now.getTime()) - Math.abs(b.getTime() - now.getTime()),
+  )[0];
+  return { at: closest };
 }
 
 /**

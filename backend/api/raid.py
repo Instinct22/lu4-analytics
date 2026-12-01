@@ -209,8 +209,7 @@ def set_timer(boss_id: int, body: TimerIn, request: Request, db: DbSession, user
     killed_at = body.killed_at or datetime.now(timezone.utc)
     if killed_at.tzinfo is None:
         killed_at = killed_at.replace(tzinfo=timezone.utc)
-    if killed_at > datetime.now(timezone.utc):
-        raise HTTPException(status_code=400, detail="Kill time is in the future")
+    # A kill a few minutes ahead is a real start: the catalog countdown begins then.
 
     timer = db.get(RaidBossTimer, boss_id)
     if timer is None:
