@@ -112,6 +112,21 @@ def test_fresh_kill_is_ordinary_cycle_even_if_wide_flag_sticks():
     assert evaluate_timer_phase(fresh, min_sec, max_sec, now, wide_window=True) == "waiting"
 
 
+def test_future_kill_starts_a_normal_wait():
+    """A kill a few minutes ahead uses the catalog window and is not overdue."""
+    min_sec = 10 * 3600
+    max_sec = 14 * 3600
+    now = datetime(2026, 12, 1, 17, 0, tzinfo=timezone.utc)
+    killed = now + timedelta(minutes=5)
+    assert evaluate_timer_phase(killed, min_sec, max_sec, now, wide_window=False) == "waiting"
+    assert (
+        evaluate_timer_phase(
+            killed, min_sec, max_sec, now + timedelta(minutes=5), wide_window=False
+        )
+        == "waiting"
+    )
+
+
 def test_recover_skips_timer_that_is_not_overdue():
     now = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
     killed = now - timedelta(hours=2)

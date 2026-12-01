@@ -155,10 +155,9 @@ export function formatTimerDisplay(ms: number, overtime = false): string {
   return overtime ? `+${body}` : body;
 }
 
-export const FUTURE_KILL_TIME_ERROR = "Время ещё не наступило";
 export const KILL_TIME_FORMAT_ERROR = "Введите время в формате HH:MM";
 
-/** Parse HH:MM as a clock time today. Does not roll a future clock back to yesterday. */
+/** Parse HH:MM as a clock time today. */
 export function parseKillTimeInput(hhmm: string, now = new Date()): Date | null {
   const m = hhmm.trim().match(/^(\d{2}):(\d{2})$/);
   if (!m) return null;
@@ -172,22 +171,24 @@ export function parseKillTimeInput(hhmm: string, now = new Date()): Date | null 
 }
 
 /**
- * Kill time from HH:MM.
- * A clock still ahead of now is not stored: shifting it to yesterday made the boss overdue.
- * Just after midnight, yesterday is kept only while that kill is still inside the catalog window.
+ * Kill time from HH:MM, using the closest moment to now.
+ * A few minutes ahead stays in the future and starts a normal catalog countdown.
+ * The same clock is not moved a full day back, which used to mark the boss overdue.
  */
 export function resolveKillTime(
   hhmm: string,
-  respawn: ParsedRespawn,
   now = new Date(),
 ): { at: Date } | { error: string } {
   const today = parseKillTimeInput(hhmm, now);
   if (!today) return { error: KILL_TIME_FORMAT_ERROR };
-  if (today.getTime() <= now.getTime()) return { at: today };
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
-  if (now.getTime() < yesterday.getTime() + respawn.maxMs) return { at: yesterday };
-  return { error: FUTURE_KILL_TIME_ERROR };
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const closest = [yesterday, today, tomorrow].sort(
+    (a, b) => Math.abs(a.getTime() - now.getTime()) - Math.abs(b.getTime() - now.getTime()),
+  )[0];
+  return { at: closest };
 }
 
 /**

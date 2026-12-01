@@ -158,7 +158,7 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
       const boss = bossById.get(bossId);
       const respawn = boss ? bossRespawn(boss) : null;
       if (!boss || !respawn) return KILL_TIME_FORMAT_ERROR;
-      const killed = resolveKillTime(hhmm, respawn);
+      const killed = resolveKillTime(hhmm);
       if ("error" in killed) return killed.error;
       saveMutation.mutate({ bossId, killedAt: killed.at });
       clearNote(bossId);
