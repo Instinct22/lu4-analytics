@@ -86,8 +86,10 @@ export default function RaidBossDetail({
   const [noteInput, setNoteInput] = useState(note);
   const noteSaveTimer = useRef<number | null>(null);
   const pendingNoteRef = useRef<string | null>(null);
+  const timeEdited = useRef(false);
 
   useEffect(() => {
+    timeEdited.current = false;
     setTimeInput(formatHm(new Date()));
     setInputError("");
     setNoteInput(note);
@@ -127,7 +129,11 @@ export default function RaidBossDetail({
 
   const handleStart = () => {
     cancelPendingNoteSave();
-    const ok = onStart(timeInput);
+    // An untouched field is the clock from when the card was opened. Start means
+    // a new catalog cycle from the click, not that stale kill time.
+    const hhmm = timeEdited.current ? timeInput : formatHm(new Date());
+    if (!timeEdited.current) setTimeInput(hhmm);
+    const ok = onStart(hhmm);
     if (ok) setNoteInput("");
     setInputError(ok ? "" : "Введите время в формате HH:MM");
   };
@@ -207,6 +213,7 @@ export default function RaidBossDetail({
                 className="input w-24 !py-1.5 text-center font-mono text-sm"
                 value={timeInput}
                 onChange={(e) => {
+                  timeEdited.current = true;
                   setTimeInput(maskTimeInput(e.target.value));
                   setInputError("");
                 }}
