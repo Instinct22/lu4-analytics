@@ -5,9 +5,10 @@ import type { TimerSnapshot } from "../../lib/raidTimers";
 
 type Entry = { boss: RaidBoss; timer: TimerSnapshot };
 
-type PendingClear =
+type PendingAction =
   | { type: "one"; bossId: number; bossName: string }
-  | { type: "all"; count: number };
+  | { type: "all"; count: number }
+  | { type: "recover"; count: number };
 
 type Props = {
   active: Entry[];
@@ -17,6 +18,8 @@ type Props = {
   onSelect: (id: number) => void;
   canClear?: boolean;
   onClear?: (bossId: number) => void;
+  onRecover?: () => void;
+  recovering?: boolean;
 };
 
 function BossChipLabel({ name, note }: { name: string; note?: string }) {
@@ -38,11 +41,18 @@ function Chip({
   note?: string;
   onSelect: (id: number) => void;
 }) {
+  const recovered = entry.timer.recovered;
   return (
     <button
       type="button"
       onClick={() => onSelect(entry.boss.id)}
-      className="inline-flex items-center gap-2 rounded-xl bg-zinc-950/50 px-2.5 py-1.5 text-left ring-1 ring-zinc-700/70 transition hover:ring-amber-500/40"
+      title={recovered ? "Окно этого цикла удвоено после просрочки" : undefined}
+      className={[
+        "inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left ring-1 transition",
+        recovered
+          ? "bg-red-500/20 ring-red-400/40 hover:ring-red-300/60"
+          : "bg-zinc-950/50 ring-zinc-700/70 hover:ring-amber-500/40",
+      ].join(" ")}
     >
       <BossChipLabel name={entry.boss.name} note={note} />
       <span className={`font-mono text-xs font-semibold tabular-nums ${entry.timer.colorClass}`}>
@@ -154,10 +164,12 @@ export default function RaidTimerBanners({
   onSelect,
   canClear = false,
   onClear,
+  onRecover,
+  recovering = false,
 }: Props) {
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [redOpen, setRedOpen] = useState(false);
-  const [pendingClear, setPendingClear] = useState<PendingClear | null>(null);
+  const [pending, setPending] = useState<PendingAction | null>(null);
 
   const sortedActive = useMemo(
     () =>
@@ -186,34 +198,49 @@ export default function RaidTimerBanners({
   const clearOverdue = onClear ?? (() => {});
 
   const confirmDialog = useMemo(() => {
-    if (!pendingClear) return null;
-    if (pendingClear.type === "one") {
+    if (!pending) return null;
+    if (pending.type === "recover") {
+      return {
+        title: "Вернуть в очередь",
+        message:
+          pending.count === 1
+            ? "Вернуть просроченный таймер в очередь? Если до окна больше 30 минут, босс попадёт в «Активные таймеры», иначе в «Скоро / окно респа». Окно этого цикла станет вдвое шире."
+            : `Вернуть ${pending.count} просроченных таймеров в очередь? Если до окна больше 30 минут, босс попадёт в «Активные таймеры», иначе в «Скоро / окно респа». Окно этого цикла станет вдвое шире.`,
+        confirmLabel: "Вернуть",
+        tone: "default" as const,
+      };
+    }
+    if (pending.type === "one") {
       return {
         title: "Сброс таймера",
-        message: `Сбросить таймер «${pendingClear.bossName}»?`,
+        message: `Сбросить таймер «${pending.bossName}»?`,
         confirmLabel: "Сбросить",
+        tone: "danger" as const,
       };
     }
     return {
       title: "Сброс таймеров",
       message:
-        pendingClear.count === 1
+        pending.count === 1
           ? "Сбросить просроченный таймер?"
-          : `Сбросить все ${pendingClear.count} просроченных таймеров?`,
+          : `Сбросить все ${pending.count} просроченных таймеров?`,
       confirmLabel: "Сбросить все",
+      tone: "danger" as const,
     };
-  }, [pendingClear]);
+  }, [pending]);
 
-  const handleConfirmClear = () => {
-    if (!pendingClear) return;
-    if (pendingClear.type === "one") {
-      clearOverdue(pendingClear.bossId);
+  const handleConfirm = () => {
+    if (!pending) return;
+    if (pending.type === "recover") {
+      onRecover?.();
+    } else if (pending.type === "one") {
+      clearOverdue(pending.bossId);
     } else {
       for (const entry of sortedOverdue) {
         clearOverdue(entry.boss.id);
       }
     }
-    setPendingClear(null);
+    setPending(null);
   };
 
   if (sortedActive.length === 0 && sortedWaiting.length === 0 && sortedOverdue.length === 0) {
@@ -278,13 +305,25 @@ export default function RaidTimerBanners({
             borderClassName="border-red-900/30"
             headerExtra={
               canClear ? (
-                <button
-                  type="button"
-                  onClick={() => setPendingClear({ type: "all", count: sortedOverdue.length })}
-                  className="shrink-0 rounded-lg border border-red-800/60 bg-red-950/40 px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-wide text-red-300 transition hover:border-red-600/60 hover:bg-red-900/50 hover:text-red-100"
-                >
-                  Сбросить все
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {onRecover && (
+                    <button
+                      type="button"
+                      disabled={recovering}
+                      onClick={() => setPending({ type: "recover", count: sortedOverdue.length })}
+                      className="shrink-0 rounded-lg border border-amber-700/50 bg-amber-950/40 px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-wide text-amber-200 transition hover:border-amber-500/60 hover:bg-amber-900/40 hover:text-amber-50 disabled:opacity-50"
+                    >
+                      Вернуть в очередь
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPending({ type: "all", count: sortedOverdue.length })}
+                    className="shrink-0 rounded-lg border border-red-800/60 bg-red-950/40 px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-wide text-red-300 transition hover:border-red-600/60 hover:bg-red-900/50 hover:text-red-100"
+                  >
+                    Сбросить все
+                  </button>
+                </div>
               ) : null
             }
           >
@@ -295,7 +334,7 @@ export default function RaidTimerBanners({
                 note={notesByBossId.get(e.boss.id)}
                 onSelect={onSelect}
                 onRequestClear={(entry) =>
-                  setPendingClear({
+                  setPending({
                     type: "one",
                     bossId: entry.boss.id,
                     bossName: entry.boss.name,
@@ -309,13 +348,13 @@ export default function RaidTimerBanners({
       </div>
 
       <ConfirmDialog
-        open={pendingClear != null}
+        open={pending != null}
         title={confirmDialog?.title ?? ""}
         message={confirmDialog?.message ?? ""}
         confirmLabel={confirmDialog?.confirmLabel}
-        tone="danger"
-        onConfirm={handleConfirmClear}
-        onCancel={() => setPendingClear(null)}
+        tone={confirmDialog?.tone ?? "danger"}
+        onConfirm={handleConfirm}
+        onCancel={() => setPending(null)}
       />
     </>
   );

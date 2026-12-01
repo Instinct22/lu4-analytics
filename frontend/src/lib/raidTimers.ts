@@ -60,11 +60,40 @@ export type TimerSnapshot = {
   remainingToMaxMs: number;
   display: string;
   colorClass: string;
+  /** Overdue timer reopened with a doubled window for this cycle only. */
+  recovered: boolean;
 };
 
-export function evaluateTimer(killedAtMs: number, respawn: ParsedRespawn, nowMs: number): TimerSnapshot {
+/**
+ * Re-anchor an overdue kill without changing the catalog respawn (base ± variance).
+ *
+ * Start = now − full window − overdue + minimum respawn.
+ * With wideWindow, that window lasts twice the catalog width (4h ±2 becomes 8h).
+ * Returns null when the timer is not overdue.
+ */
+export function recoverOverdueKilledAt(
+  killedAtMs: number,
+  respawn: ParsedRespawn,
+  nowMs: number,
+  wideWindow = false,
+): number | null {
+  const width = respawn.maxMs - respawn.minMs;
   const minAt = killedAtMs + respawn.minMs;
-  const maxAt = killedAtMs + respawn.maxMs;
+  const maxAt = minAt + (wideWindow ? width * 2 : width);
+  if (nowMs < maxAt) return null;
+  return maxAt - width;
+}
+
+export function evaluateTimer(
+  killedAtMs: number,
+  respawn: ParsedRespawn,
+  nowMs: number,
+  options?: { wideWindow?: boolean },
+): TimerSnapshot {
+  const recovered = options?.wideWindow === true;
+  const width = respawn.maxMs - respawn.minMs;
+  const minAt = killedAtMs + respawn.minMs;
+  const maxAt = minAt + (recovered ? width * 2 : width);
   const remainingToMinMs = minAt - nowMs;
   const remainingToMaxMs = maxAt - nowMs;
 
@@ -92,6 +121,7 @@ export function evaluateTimer(killedAtMs: number, respawn: ParsedRespawn, nowMs:
     remainingToMaxMs,
     display: formatTimerDisplay(displayMs, overtime),
     colorClass: phaseColorClass(phase),
+    recovered,
   };
 }
 

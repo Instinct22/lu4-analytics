@@ -5,6 +5,7 @@ export type RaidTimerDto = {
   bossId: number;
   killedAt: string;
   updatedAt: string | null;
+  wideWindow?: boolean;
 };
 
 export type RaidNoteDto = {
@@ -31,6 +32,11 @@ export async function setRaidTimer(bossId: number, killedAt?: Date): Promise<Rai
 
 export async function clearRaidTimer(bossId: number): Promise<void> {
   await api.delete(`/raid/timers/${bossId}`);
+}
+
+export async function recoverOverdueTimers(bossIds: number[]): Promise<RaidTimerDto[]> {
+  const { data } = await api.post("/raid/timers/recover-overdue", { boss_ids: bossIds });
+  return data.timers ?? [];
 }
 
 export async function getRaidNotes(): Promise<RaidNoteDto[]> {

@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { clearRaidTimer, getRaidNotes, getRaidTimers, putRaidNote, setRaidTimer } from "../api/raid";
+import {
+  clearRaidTimer,
+  getRaidNotes,
+  getRaidTimers,
+  putRaidNote,
+  recoverOverdueTimers,
+  setRaidTimer,
+} from "../api/raid";
 import type { RaidBoss } from "../lib/raidBosses";
 import {
   bossRespawn,
@@ -58,6 +65,11 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
     onSuccess: invalidate,
   });
 
+  const recoverMutation = useMutation({
+    mutationFn: (bossIds: number[]) => recoverOverdueTimers(bossIds),
+    onSuccess: invalidate,
+  });
+
   const noteMutation = useMutation({
     mutationFn: ({ bossId, note }: { bossId: number; note: string }) => putRaidNote(bossId, note),
     onSuccess: invalidateNotes,
@@ -87,7 +99,10 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
       if (!respawn) continue;
       const killedAt = Date.parse(entry.killedAt);
       if (!Number.isFinite(killedAt)) continue;
-      out.set(entry.bossId, evaluateTimer(killedAt, respawn, now));
+      out.set(
+        entry.bossId,
+        evaluateTimer(killedAt, respawn, now, { wideWindow: entry.wideWindow === true }),
+      );
     }
     return out;
   }, [timers, bossById, now]);
@@ -150,6 +165,14 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
     [bossById, saveMutation, clearNote],
   );
 
+  const recoverOverdue = useCallback(
+    (bossIds: number[]) => {
+      if (!canWrite || bossIds.length === 0) return;
+      recoverMutation.mutate(bossIds);
+    },
+    [canWrite, recoverMutation],
+  );
+
   const clearTimer = useCallback(
     (bossId: number) => {
       clearMutation.mutate(bossId);
@@ -174,8 +197,10 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
     startFromInput,
     startAuto,
     clearTimer,
+    recoverOverdue,
     saveNote,
-    isSaving: saveMutation.isPending || clearMutation.isPending,
+    isSaving: saveMutation.isPending || clearMutation.isPending || recoverMutation.isPending,
+    recoverError: recoverMutation.isError,
     isSavingNote: noteMutation.isPending,
   };
 }

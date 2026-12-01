@@ -53,7 +53,17 @@ export default function RaidBossesPage() {
   });
 
   const bosses = payload?.bosses ?? EMPTY_BOSSES;
-  const { snapshots, notesByBossId, startFromInput, startAuto, clearTimer, saveNote } = useRaidTimers(
+  const {
+    snapshots,
+    notesByBossId,
+    startFromInput,
+    startAuto,
+    clearTimer,
+    recoverOverdue,
+    saveNote,
+    isSaving,
+    recoverError,
+  } = useRaidTimers(
     bosses,
     canWrite,
     canViewTimers,
@@ -194,6 +204,12 @@ export default function RaidBossesPage() {
         <div className="card mb-5 text-sm text-red-400">Не удалось загрузить рейд-боссов.</div>
       )}
 
+      {canViewTimers && recoverError && (
+        <div className="card mb-4 text-sm text-red-400">
+          Не удалось перенести просроченные таймеры.
+        </div>
+      )}
+
       {canViewTimers && (
         <RaidTimerBanners
           active={bannerGroups.active}
@@ -203,6 +219,12 @@ export default function RaidBossesPage() {
           onSelect={selectBoss}
           canClear={canWrite}
           onClear={clearTimer}
+          onRecover={
+            canWrite
+              ? () => recoverOverdue(bannerGroups.overdue.map((entry) => entry.boss.id))
+              : undefined
+          }
+          recovering={isSaving}
         />
       )}
 

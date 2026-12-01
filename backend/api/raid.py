@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from api.deps import CurrentUser, DbSession, require_permission, require_raid_life_read, user_has_permission
 from schemas.raid_life import RaidBossLifeResponse
-from services.raid_timers import build_boss_life_list
+from services.raid_timers import build_boss_life_list, recover_overdue_killed_at
 from core.client_ip import client_ip
 from models.analytics import AnalyticsDataset
 from models.raid import RaidBoss, RaidBossNote, RaidBossTimer
@@ -32,6 +32,10 @@ require_visibility = require_permission("feature.raid_visibility")
 
 class TimerIn(BaseModel):
     killed_at: datetime | None = None
+
+
+class RecoverOverdueIn(BaseModel):
+    boss_ids: list[int] = Field(default_factory=list)
 
 
 class RaidVisibilityIn(BaseModel):
@@ -104,6 +108,7 @@ def _timer_json(timer: RaidBossTimer) -> dict:
         "bossId": timer.boss_external_id,
         "killedAt": timer.killed_at.isoformat(),
         "updatedAt": timer.updated_at.isoformat() if timer.updated_at else None,
+        "wideWindow": bool(getattr(timer, "wide_window", False)),
     }
 
 
@@ -140,6 +145,59 @@ def list_boss_life(db: DbSession, _auth=Depends(require_raid_life_read())):
     return RaidBossLifeResponse(bosses=build_boss_life_list(db))
 
 
+@router.post("/timers/recover-overdue", dependencies=[Depends(require_write)])
+def recover_overdue_timers(
+    body: RecoverOverdueIn, request: Request, db: DbSession, user: CurrentUser
+):
+    """Move overdue bosses onto a doubled window for this cycle only."""
+    wanted = set(body.boss_ids)
+    if not wanted:
+        return {"timers": []}
+
+    now = datetime.now(timezone.utc)
+    bosses = {
+        boss.external_id: boss
+        for boss in db.scalars(select(RaidBoss).where(RaidBoss.external_id.in_(wanted))).all()
+    }
+    updated: list[RaidBossTimer] = []
+    for boss_id in wanted:
+        boss = bosses.get(boss_id)
+        timer = db.get(RaidBossTimer, boss_id)
+        if (
+            boss is None
+            or timer is None
+            or boss.respawn_min_sec is None
+            or boss.respawn_max_sec is None
+        ):
+            continue
+        new_killed = recover_overdue_killed_at(
+            timer.killed_at,
+            boss.respawn_min_sec,
+            boss.respawn_max_sec,
+            wide_window=bool(getattr(timer, "wide_window", False)),
+            now=now,
+        )
+        if new_killed is None:
+            continue
+        timer.killed_at = new_killed
+        timer.wide_window = True
+        timer.set_by_user_id = user.id
+        _log_timer_action(
+            db,
+            user=user,
+            request=request,
+            boss=boss,
+            action="recover",
+            killed_at=new_killed,
+        )
+        updated.append(timer)
+    if updated:
+        db.commit()
+        for timer in updated:
+            db.refresh(timer)
+    return {"timers": [_timer_json(timer) for timer in updated]}
+
+
 @router.post("/timers/{boss_id}", dependencies=[Depends(require_write)])
 def set_timer(boss_id: int, body: TimerIn, request: Request, db: DbSession, user: CurrentUser):
     boss = db.get(RaidBoss, boss_id)
@@ -159,6 +217,7 @@ def set_timer(boss_id: int, body: TimerIn, request: Request, db: DbSession, user
         timer = RaidBossTimer(boss_external_id=boss_id)
         db.add(timer)
     timer.killed_at = killed_at
+    timer.wide_window = False
     timer.set_by_user_id = user.id
     _log_timer_action(
         db,
