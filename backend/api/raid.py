@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -209,7 +209,9 @@ def set_timer(boss_id: int, body: TimerIn, request: Request, db: DbSession, user
     killed_at = body.killed_at or datetime.now(timezone.utc)
     if killed_at.tzinfo is None:
         killed_at = killed_at.replace(tzinfo=timezone.utc)
-    # A kill a few minutes ahead is a real start: the catalog countdown begins then.
+    # A few minutes ahead is a real start. A farther clock time is a past kill.
+    if killed_at > datetime.now(timezone.utc) + timedelta(minutes=16):
+        raise HTTPException(status_code=400, detail="Kill time is too far in the future")
 
     timer = db.get(RaidBossTimer, boss_id)
     if timer is None:
