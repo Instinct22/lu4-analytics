@@ -2,7 +2,12 @@
 
 from datetime import datetime, timedelta, timezone
 
-from services.raid_timers import evaluate_timer_phase, recover_overdue_killed_at, timer_is_wide
+from services.raid_timers import (
+    evaluate_timer_phase,
+    next_overdue_recover,
+    recover_overdue_killed_at,
+    timer_is_wide,
+)
 
 
 def test_hekaton_prime_overdue_one_hour():
@@ -125,6 +130,13 @@ def test_future_kill_starts_a_normal_wait():
         )
         == "waiting"
     )
+
+
+def test_second_return_from_overdue_is_unknown():
+    assert next_overdue_recover(0, False) == "recover"
+    assert next_overdue_recover(1, True) == "unknown"
+    assert next_overdue_recover(0, True) == "unknown"
+    assert next_overdue_recover(2, True) == "ignore"
 
 
 def test_recover_skips_timer_that_is_not_overdue():

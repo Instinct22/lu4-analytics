@@ -2,6 +2,7 @@ import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { ConfirmDialog } from "../ui";
 import type { RaidBoss } from "../../lib/raidBosses";
 import type { TimerSnapshot } from "../../lib/raidTimers";
+import RecoverCountBadge from "./RecoverCountBadge";
 
 type Entry = { boss: RaidBoss; timer: TimerSnapshot };
 
@@ -14,6 +15,7 @@ type Props = {
   active: Entry[];
   waiting: Entry[];
   overdue: Entry[];
+  unknown: Entry[];
   notesByBossId: Map<number, string>;
   onSelect: (id: number) => void;
   canClear?: boolean;
@@ -42,19 +44,28 @@ function Chip({
   onSelect: (id: number) => void;
 }) {
   const recovered = entry.timer.recovered;
+  const repeats = (entry.timer.recoverCount ?? 0) >= 2;
+  const title = repeats
+    ? `Просрочен и возвращён в очередь ${entry.timer.recoverCount} раз. Окно цикла удвоено.`
+    : recovered
+      ? "Окно этого цикла удвоено после просрочки"
+      : undefined;
   return (
     <button
       type="button"
       onClick={() => onSelect(entry.boss.id)}
-      title={recovered ? "Окно этого цикла удвоено после просрочки" : undefined}
+      title={title}
       className={[
         "inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left ring-1 transition",
-        recovered
-          ? "bg-red-500/20 ring-red-400/40 hover:ring-red-300/60"
-          : "bg-zinc-950/50 ring-zinc-700/70 hover:ring-amber-500/40",
+        repeats
+          ? "bg-fuchsia-500/15 ring-fuchsia-400/50 hover:ring-fuchsia-300/70"
+          : recovered
+            ? "bg-red-500/20 ring-red-400/40 hover:ring-red-300/60"
+            : "bg-zinc-950/50 ring-zinc-700/70 hover:ring-amber-500/40",
       ].join(" ")}
     >
       <BossChipLabel name={entry.boss.name} note={note} />
+      <RecoverCountBadge count={entry.timer.recoverCount} />
       <span className={`font-mono text-xs font-semibold tabular-nums ${entry.timer.colorClass}`}>
         {entry.timer.display}
       </span>
@@ -68,26 +79,36 @@ function OverdueChip({
   onSelect,
   onRequestClear,
   canClear,
+  tone = "overdue",
 }: {
   entry: Entry;
   note?: string;
   onSelect: (id: number) => void;
   onRequestClear: (entry: Entry) => void;
   canClear: boolean;
+  tone?: "overdue" | "unknown";
 }) {
   const handleClear = (e: MouseEvent) => {
     e.stopPropagation();
     onRequestClear(entry);
   };
 
+  const unknown = tone === "unknown" || entry.timer.unknown;
+  const repeats = !unknown && (entry.timer.recoverCount ?? 0) >= 2;
   return (
-    <div className="inline-flex items-stretch overflow-hidden rounded-xl bg-zinc-950/50 ring-1 ring-red-900/50">
+    <div
+      className={[
+        "inline-flex items-stretch overflow-hidden rounded-xl bg-zinc-950/50 ring-1",
+        unknown ? "ring-violet-400/40" : repeats ? "ring-fuchsia-400/50" : "ring-red-900/50",
+      ].join(" ")}
+    >
       <button
         type="button"
         onClick={() => onSelect(entry.boss.id)}
         className="inline-flex items-center gap-2 px-2.5 py-1.5 text-left transition hover:bg-red-950/30"
       >
         <BossChipLabel name={entry.boss.name} note={note} />
+        <RecoverCountBadge count={entry.timer.recoverCount} />
         <span className={`font-mono text-xs font-semibold tabular-nums ${entry.timer.colorClass}`}>
           {entry.timer.display}
         </span>
@@ -160,6 +181,7 @@ export default function RaidTimerBanners({
   active,
   waiting,
   overdue,
+  unknown,
   notesByBossId,
   onSelect,
   canClear = false,
@@ -169,6 +191,7 @@ export default function RaidTimerBanners({
 }: Props) {
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [redOpen, setRedOpen] = useState(false);
+  const [unknownOpen, setUnknownOpen] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
 
   const sortedActive = useMemo(
@@ -195,6 +218,11 @@ export default function RaidTimerBanners({
     [overdue],
   );
 
+  const sortedUnknown = useMemo(
+    () => [...unknown].sort((a, b) => a.boss.name.localeCompare(b.boss.name, "ru")),
+    [unknown],
+  );
+
   const clearOverdue = onClear ?? (() => {});
 
   const confirmDialog = useMemo(() => {
@@ -204,8 +232,8 @@ export default function RaidTimerBanners({
         title: "Вернуть в очередь",
         message:
           pending.count === 1
-            ? "Вернуть просроченный таймер в очередь? Если до окна больше 30 минут, босс попадёт в «Активные таймеры», иначе в «Скоро / окно респа». Окно этого цикла станет вдвое шире."
-            : `Вернуть ${pending.count} просроченных таймеров в очередь? Если до окна больше 30 минут, босс попадёт в «Активные таймеры», иначе в «Скоро / окно респа». Окно этого цикла станет вдвое шире.`,
+            ? "Вернуть просроченный таймер в очередь? Первый раз окно этого цикла станет вдвое шире. Если босса уже возвращали и он снова просрочен, он попадёт в «Неизвестное время»."
+            : `Вернуть ${pending.count} просроченных таймеров в очередь? Первый раз окно этого цикла станет вдвое шире. Если босса уже возвращали и он снова просрочен, он попадёт в «Неизвестное время».`,
         confirmLabel: "Вернуть",
         tone: "default" as const,
       };
@@ -243,7 +271,12 @@ export default function RaidTimerBanners({
     setPending(null);
   };
 
-  if (sortedActive.length === 0 && sortedWaiting.length === 0 && sortedOverdue.length === 0) {
+  if (
+    sortedActive.length === 0 &&
+    sortedWaiting.length === 0 &&
+    sortedOverdue.length === 0 &&
+    sortedUnknown.length === 0
+  ) {
     return null;
   }
 
@@ -341,6 +374,36 @@ export default function RaidTimerBanners({
                   })
                 }
                 canClear={canClear}
+              />
+            ))}
+          </CollapsibleTimerSection>
+        )}
+
+        {sortedUnknown.length > 0 && (
+          <CollapsibleTimerSection
+            title="Неизвестное время"
+            titleClassName="text-violet-300/90"
+            containerClassName="border-violet-900/40 bg-violet-950/20"
+            count={sortedUnknown.length}
+            open={unknownOpen}
+            onToggle={() => setUnknownOpen((v) => !v)}
+            borderClassName="border-violet-900/30"
+          >
+            {sortedUnknown.map((e) => (
+              <OverdueChip
+                key={e.boss.id}
+                entry={e}
+                note={notesByBossId.get(e.boss.id)}
+                onSelect={onSelect}
+                onRequestClear={(entry) =>
+                  setPending({
+                    type: "one",
+                    bossId: entry.boss.id,
+                    bossName: entry.boss.name,
+                  })
+                }
+                canClear={canClear}
+                tone="unknown"
               />
             ))}
           </CollapsibleTimerSection>

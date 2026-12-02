@@ -17,6 +17,20 @@ LifeStatus = Literal["yes", "no"]
 SOON_SEC = 30 * 60
 
 
+def next_overdue_recover(recover_count: int, wide_window: bool) -> Literal["recover", "unknown", "ignore"]:
+    """Second «Вернуть в очередь» on an overdue boss has no reliable window left."""
+    count = max(0, int(recover_count or 0))
+    if count >= 2:
+        return "ignore"
+    if count >= 1 or wide_window:
+        return "unknown"
+    return "recover"
+
+
+def respawn_is_unknown(recover_count: int) -> bool:
+    return max(0, int(recover_count or 0)) >= 2
+
+
 def timer_is_wide(value: object) -> bool:
     """True only for a real boolean flag. A text 'false' must not count as wide."""
     if isinstance(value, str):
@@ -126,6 +140,7 @@ def build_boss_life_list(db: Session, *, now: datetime | None = None) -> list[di
         timer = timers.get(boss.external_id)
         if (
             timer is not None
+            and not respawn_is_unknown(getattr(timer, "recover_count", 0) or 0)
             and boss.respawn_min_sec is not None
             and boss.respawn_max_sec is not None
         ):

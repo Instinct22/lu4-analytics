@@ -5,6 +5,7 @@ import type { TimerSnapshot } from "../../lib/raidTimers";
 import { dropIconUrl, raidBossImageUrl } from "../../lib/raidTimers";
 import { ItemIcon } from "../craft/CraftCostBar";
 import { ConfirmDialog } from "../ui";
+import RecoverCountBadge from "./RecoverCountBadge";
 
 function Stat({ label, value }: { label: string; value: string | null | undefined }) {
   if (!value) return null;
@@ -201,11 +202,19 @@ export default function RaidBossDetail({
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-[0.65rem] font-medium uppercase tracking-wider text-zinc-500">Таймер</p>
             {timer && (
-              <span className={`font-mono text-sm font-semibold tabular-nums ${timer.colorClass}`}>
-                {timer.display}
+              <span className="inline-flex items-center gap-1.5">
+                <RecoverCountBadge count={timer.recoverCount} />
+                <span className={`font-mono text-sm font-semibold tabular-nums ${timer.colorClass}`}>
+                  {timer.display}
+                </span>
               </span>
             )}
           </div>
+          {timer?.unknown && (
+            <p className="mb-2 text-xs text-violet-300">
+              Время респа неизвестно. Старт или сброс вернёт босса в обычную очередь.
+            </p>
+          )}
           {respawn && !canWrite && (
             <p className="text-xs text-zinc-500">
               Таймеры общие для сервера. Нет прав на их изменение.
