@@ -17,12 +17,15 @@ LifeStatus = Literal["yes", "no"]
 SOON_SEC = 30 * 60
 
 
-def next_overdue_recover(recover_count: int, wide_window: bool) -> Literal["recover", "unknown", "ignore"]:
-    """Second «Вернуть в очередь» on an overdue boss has no reliable window left."""
+def next_overdue_recover(recover_count: int, _wide_window: bool) -> Literal["recover", "unknown", "ignore"]:
+    """Only the second overdue «Вернуть в очередь» drops the boss out of a known window.
+
+    The doubled-window flag is the first return. The counter records each button press.
+    """
     count = max(0, int(recover_count or 0))
     if count >= 2:
         return "ignore"
-    if count >= 1 or wide_window:
+    if count == 1:
         return "unknown"
     return "recover"
 

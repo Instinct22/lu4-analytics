@@ -199,8 +199,8 @@ def recover_overdue_timers(
             continue
         timer.set_by_user_id = user.id
         if kind == "unknown":
-            # Already returned once. A second overdue pass has no trustworthy window.
-            timer.recover_count = max(_recover_count(timer), 1) + 1
+            # The previous press already counted as 1. This overdue press is the second.
+            timer.recover_count = _recover_count(timer) + 1
             _log_timer_action(
                 db,
                 user=user,
