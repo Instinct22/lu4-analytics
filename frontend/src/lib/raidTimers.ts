@@ -16,6 +16,8 @@ export type ParsedRespawn = {
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 const SOON_MS = 30 * MINUTE;
+/** A kill this far ahead is the fight finishing soon. Further ahead is the previous day. */
+const FUTURE_KILL_MS = 15 * MINUTE;
 
 /** "6 hours ± 2 hours" | "9 hours ± 1 hour" */
 const RESPAWN_RE =
@@ -171,9 +173,10 @@ export function parseKillTimeInput(hhmm: string, now = new Date()): Date | null 
 }
 
 /**
- * Kill time from HH:MM, using the closest moment to now.
- * A few minutes ahead stays in the future and starts a normal catalog countdown.
- * The same clock is not moved a full day back, which used to mark the boss overdue.
+ * Kill time from HH:MM.
+ * Up to 15 minutes ahead stays in the future and starts a normal catalog countdown.
+ * A later clock time is the previous day, so restoring an old kill does not add those hours to the minimum respawn.
+ * A few minutes after midnight stay ahead as well.
  */
 export function resolveKillTime(
   hhmm: string,
@@ -181,14 +184,18 @@ export function resolveKillTime(
 ): { at: Date } | { error: string } {
   const today = parseKillTimeInput(hhmm, now);
   if (!today) return { error: KILL_TIME_FORMAT_ERROR };
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const closest = [yesterday, today, tomorrow].sort(
-    (a, b) => Math.abs(a.getTime() - now.getTime()) - Math.abs(b.getTime() - now.getTime()),
-  )[0];
-  return { at: closest };
+  const delta = today.getTime() - now.getTime();
+  if (delta > FUTURE_KILL_MS) {
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    return { at: yesterday };
+  }
+  if (delta < 0) {
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    if (tomorrow.getTime() - now.getTime() <= FUTURE_KILL_MS) return { at: tomorrow };
+  }
+  return { at: today };
 }
 
 /**
