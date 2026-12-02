@@ -61,7 +61,7 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
       setRaidTimer(bossId, killedAt),
     onSuccess: (saved) => {
       queryClient.setQueryData<RaidTimerDto[]>(TIMERS_KEY, (prev) => {
-        const next = { ...saved, wideWindow: false };
+        const next = { ...saved, wideWindow: false, recoverCount: 0 };
         const list = prev ? [...prev] : [];
         const index = list.findIndex((timer) => timer.bossId === saved.bossId);
         if (index >= 0) list[index] = next;
@@ -113,7 +113,10 @@ export function useRaidTimers(bosses: RaidBoss[], canWrite: boolean, canView = t
       if (!Number.isFinite(killedAt)) continue;
       out.set(
         entry.bossId,
-        evaluateTimer(killedAt, respawn, now, { wideWindow: entry.wideWindow === true }),
+        evaluateTimer(killedAt, respawn, now, {
+          wideWindow: entry.wideWindow === true,
+          recoverCount: entry.recoverCount ?? 0,
+        }),
       );
     }
     return out;

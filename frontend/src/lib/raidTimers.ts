@@ -64,7 +64,16 @@ export type TimerSnapshot = {
   colorClass: string;
   /** Overdue timer reopened with a doubled window for this cycle only. */
   recovered: boolean;
+  /** How many times «Вернуть в очередь» ran since the last manual kill. */
+  recoverCount: number;
+  /** Second return from overdue: respawn time is no longer known. */
+  unknown: boolean;
 };
+
+/** Marker when the boss went through recover-overdue at least twice this cycle. */
+export function isRepeatRecovered(count: number | undefined): boolean {
+  return (count ?? 0) >= 2;
+}
 
 /**
  * Re-anchor an overdue kill without changing the catalog respawn (base ± variance).
@@ -90,9 +99,22 @@ export function evaluateTimer(
   killedAtMs: number,
   respawn: ParsedRespawn,
   nowMs: number,
-  options?: { wideWindow?: boolean },
+  options?: { wideWindow?: boolean; recoverCount?: number },
 ): TimerSnapshot {
   const recovered = options?.wideWindow === true;
+  const recoverCount = Math.max(0, options?.recoverCount ?? 0);
+  if (isRepeatRecovered(recoverCount)) {
+    return {
+      phase: "idle",
+      remainingToMinMs: 0,
+      remainingToMaxMs: 0,
+      display: "неизвестно",
+      colorClass: "text-zinc-400",
+      recovered: false,
+      recoverCount,
+      unknown: true,
+    };
+  }
   const minAt = killedAtMs + respawn.minMs;
   // A manual kill uses the catalog window exactly. The doubled window exists only
   // after «Вернуть в очередь» and must not change an ordinary cycle.
@@ -127,6 +149,8 @@ export function evaluateTimer(
     display: formatTimerDisplay(displayMs, overtime),
     colorClass: phaseColorClass(phase),
     recovered,
+    recoverCount,
+    unknown: false,
   };
 }
 

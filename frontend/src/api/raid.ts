@@ -6,6 +6,7 @@ export type RaidTimerDto = {
   killedAt: string;
   updatedAt: string | null;
   wideWindow?: boolean;
+  recoverCount?: number;
 };
 
 export type RaidNoteDto = {

@@ -5,6 +5,7 @@ import RaidBossDetail from "../components/raid/RaidBossDetail";
 import RaidBossMap from "../components/raid/RaidBossMap";
 import RaidSoundSettings from "../components/raid/RaidSoundSettings";
 import RaidTimerBanners from "../components/raid/RaidTimerBanners";
+import RecoverCountBadge from "../components/raid/RecoverCountBadge";
 import RaidVisibilitySettingsPopover from "../components/raid/RaidVisibilitySettingsPopover";
 import LevelRangeControl from "../components/settings/LevelRangeControl";
 import { PageHeader } from "../components/ui";
@@ -127,14 +128,16 @@ export default function RaidBossesPage() {
     const active: { boss: RaidBoss; timer: NonNullable<ReturnType<typeof snapshots.get>> }[] = [];
     const waiting: typeof active = [];
     const overdue: typeof active = [];
+    const unknown: typeof active = [];
     for (const boss of visibleBosses) {
       const timer = snapshots.get(boss.id);
       if (!timer) continue;
-      if (timer.phase === "overdue") overdue.push({ boss, timer });
+      if (timer.unknown) unknown.push({ boss, timer });
+      else if (timer.phase === "overdue") overdue.push({ boss, timer });
       else if (timer.phase === "soon" || timer.phase === "window") active.push({ boss, timer });
       else if (timer.phase === "waiting") waiting.push({ boss, timer });
     }
-    return { active, waiting, overdue };
+    return { active, waiting, overdue, unknown };
   }, [visibleBosses, snapshots]);
 
   useEffect(
@@ -215,6 +218,7 @@ export default function RaidBossesPage() {
           active={bannerGroups.active}
           waiting={bannerGroups.waiting}
           overdue={bannerGroups.overdue}
+          unknown={bannerGroups.unknown}
           notesByBossId={notesByBossId}
           onSelect={selectBoss}
           canClear={canWrite}
@@ -304,11 +308,14 @@ export default function RaidBossesPage() {
                             </span>
                           )}
                           {timer && (
-                            <span
-                              className={`font-mono text-xs font-semibold tabular-nums ${timer.colorClass}`}
-                            >
-                              {timer.display}
-                            </span>
+                            <>
+                              <RecoverCountBadge count={timer.recoverCount} />
+                              <span
+                                className={`font-mono text-xs font-semibold tabular-nums ${timer.colorClass}`}
+                              >
+                                {timer.display}
+                              </span>
+                            </>
                           )}
                         </div>
                       )}

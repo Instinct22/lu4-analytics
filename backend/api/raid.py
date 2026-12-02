@@ -7,7 +7,12 @@ from sqlalchemy import select
 
 from api.deps import CurrentUser, DbSession, require_permission, require_raid_life_read, user_has_permission
 from schemas.raid_life import RaidBossLifeResponse
-from services.raid_timers import build_boss_life_list, recover_overdue_killed_at, timer_is_wide
+from services.raid_timers import (
+    build_boss_life_list,
+    next_overdue_recover,
+    recover_overdue_killed_at,
+    timer_is_wide,
+)
 from core.client_ip import client_ip
 from models.analytics import AnalyticsDataset
 from models.raid import RaidBoss, RaidBossNote, RaidBossTimer
@@ -103,12 +108,21 @@ def _boss_json(boss: RaidBoss, *, include_route: bool) -> dict:
     return data
 
 
+def _recover_count(timer: RaidBossTimer) -> int:
+    raw = getattr(timer, "recover_count", 0) or 0
+    try:
+        return max(0, int(raw))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _timer_json(timer: RaidBossTimer) -> dict:
     return {
         "bossId": timer.boss_external_id,
         "killedAt": timer.killed_at.isoformat(),
         "updatedAt": timer.updated_at.isoformat() if timer.updated_at else None,
         "wideWindow": timer_is_wide(getattr(timer, "wide_window", False)),
+        "recoverCount": _recover_count(timer),
     }
 
 
@@ -170,26 +184,43 @@ def recover_overdue_timers(
             or boss.respawn_max_sec is None
         ):
             continue
+        wide = timer_is_wide(getattr(timer, "wide_window", False))
+        kind = next_overdue_recover(_recover_count(timer), wide)
+        if kind == "ignore":
+            continue
         new_killed = recover_overdue_killed_at(
             timer.killed_at,
             boss.respawn_min_sec,
             boss.respawn_max_sec,
-            wide_window=timer_is_wide(getattr(timer, "wide_window", False)),
+            wide_window=wide,
             now=now,
         )
         if new_killed is None:
             continue
-        timer.killed_at = new_killed
-        timer.wide_window = True
         timer.set_by_user_id = user.id
-        _log_timer_action(
-            db,
-            user=user,
-            request=request,
-            boss=boss,
-            action="recover",
-            killed_at=new_killed,
-        )
+        if kind == "unknown":
+            # Already returned once. A second overdue pass has no trustworthy window.
+            timer.recover_count = max(_recover_count(timer), 1) + 1
+            _log_timer_action(
+                db,
+                user=user,
+                request=request,
+                boss=boss,
+                action="unknown",
+                killed_at=timer.killed_at,
+            )
+        else:
+            timer.killed_at = new_killed
+            timer.wide_window = True
+            timer.recover_count = _recover_count(timer) + 1
+            _log_timer_action(
+                db,
+                user=user,
+                request=request,
+                boss=boss,
+                action="recover",
+                killed_at=new_killed,
+            )
         updated.append(timer)
     if updated:
         db.commit()
@@ -219,6 +250,7 @@ def set_timer(boss_id: int, body: TimerIn, request: Request, db: DbSession, user
         db.add(timer)
     timer.killed_at = killed_at
     timer.wide_window = False
+    timer.recover_count = 0
     timer.set_by_user_id = user.id
     _log_timer_action(
         db,

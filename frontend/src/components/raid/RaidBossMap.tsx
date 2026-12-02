@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RaidBoss, RaidBossesPayload } from "../../lib/raidBosses";
 import type { TimerSnapshot } from "../../lib/raidTimers";
+import RecoverCountBadge from "./RecoverCountBadge";
 
 type Props = {
   payload: RaidBossesPayload;
@@ -223,6 +224,9 @@ export default function RaidBossMap({ payload, bosses, selectedId, onSelect, tim
                     transform: "translate(-50%, -100%)",
                   }}
                 >
+                  <span className="mr-1 inline-block align-middle">
+                    <RecoverCountBadge count={timer.recoverCount} />
+                  </span>
                   {timer.display}
                 </span>
               )}
