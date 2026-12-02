@@ -134,8 +134,9 @@ def test_future_kill_starts_a_normal_wait():
 
 def test_second_return_from_overdue_is_unknown():
     assert next_overdue_recover(0, False) == "recover"
+    assert next_overdue_recover(0, True) == "recover"
     assert next_overdue_recover(1, True) == "unknown"
-    assert next_overdue_recover(0, True) == "unknown"
+    assert next_overdue_recover(1, False) == "unknown"
     assert next_overdue_recover(2, True) == "ignore"
 
 
